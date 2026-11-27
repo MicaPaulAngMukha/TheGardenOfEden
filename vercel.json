@@ -1,0 +1,7 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "installCommand": "python3 -m pip install --target .vercel-build-deps -r requirements-web.txt",
+  "buildCommand": "PYTHONPATH=.vercel-build-deps python3 scripts/build_web.py",
+  "outputDirectory": "dist"
+}

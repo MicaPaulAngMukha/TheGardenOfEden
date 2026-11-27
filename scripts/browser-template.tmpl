@@ -1,0 +1,561 @@
+<html lang="en-us"><script src="{{cookiecutter.cdn}}pythons.js" type=module id="site" data-python="python{{cookiecutter.PYBUILD}}" data-LINES=42 data-COLUMNS=132 data-os="vtx,snd,gui" async defer>#<!--
+
+print("""
+Loading {{cookiecutter.title}} from {{cookiecutter.archive}}.apk
+    Pygbag Version : {{cookiecutter.version}}
+    Template Version : 0.9.3
+    Python  : {{cookiecutter.PYBUILD}}
+    CDN URL : {{cookiecutter.cdn}}
+    Screen  : {{cookiecutter.width}}x{{cookiecutter.height}}
+    Title   : {{cookiecutter.title}}
+    Folder  : {{cookiecutter.directory}}
+    Authors : {{cookiecutter.authors}}
+    SPDX-License-Identifier: {{cookiecutter.spdx}}
+
+""")
+
+import sys
+import asyncio
+import platform
+import json
+import os
+from pathlib import Path
+
+async def load_game():
+    import embed
+    from aio.pep0723 import Config as PackageConfig
+
+    # Pygbag assumes localhost:8xxx serves its own package mirror. Our static
+    # server only serves the game, so keep dependency downloads on the CDN.
+    package_cdn = "https://pygame-web.github.io/cdn/"
+    os.environ["PYGPI"] = package_cdn
+    PackageConfig.PKG_INDEXES = [package_cdn]
+    # The index can already have been initialized while loading this template.
+    for repository in PackageConfig.pkg_repolist:
+        repository["-CDN-"] = package_cdn
+
+    platform.document.body.style.background = "#000000"
+
+    platform.window.transfer.hidden = true
+    platform.window.canvas.style.visibility = "visible"
+
+
+    bundle = "{{cookiecutter.archive}}"
+    platform.window.setGameLoadingStage("Loading artwork and sound...")
+
+    # the C or js loader could do that but be explicit.
+    appdir = Path(f"/data/data/{bundle}") # /data/data/{{cookiecutter.archive}}
+    appdir.mkdir()
+
+
+    # unpack filesystem from compressed archive into work dir
+    if platform.window.location.host.find('.itch.zone')>0:
+        import zipfile
+        async with platform.fopen("{{cookiecutter.archive}}.apk", "rb") as archive:
+            platform.window.setGameLoadingStage("Unpacking game assets...")
+            await asyncio.sleep(0)
+            with zipfile.ZipFile(archive) as zip_ref:
+                zip_ref.extractall(appdir.as_posix())
+    else:
+        import tarfile
+        async with platform.fopen("{{cookiecutter.archive}}.tar.gz", "rb") as archive:
+            platform.window.setGameLoadingStage("Unpacking game assets...")
+            await asyncio.sleep(0)
+            tar = tarfile.open(fileobj=archive, mode="r:gz")
+            tar.extractall(path=appdir.as_posix(), filter='tar')
+            tar.close()
+
+    # preloader will change to work dir and prepend it to sys.path
+    platform.window.setGameLoadingStage("Preparing game engine...")
+    platform.run_main(PyConfig, loaderhome= appdir / "assets", loadermain=None)
+
+
+    # wait preloading complete : that includes images and wasm compilation of bundled modules
+    while embed.counter()<0:
+        await asyncio.sleep(.1)
+
+    main = appdir / "assets" / "main.py"
+    platform.window.gardenStartReady = True
+
+    # A real page gesture starts the game. Audio autoplay is not a startup gate.
+    if not platform.window.gardenStartRequested:
+
+        # now that apk is mounted we have access to font cache
+        # but we need to fill __file__ that is not yet set
+        __import__(__name__).__file__ = main
+
+        platform.window.showGameStartPrompt()
+
+        # now make a prompt
+        print("Ready to start !")
+
+        print("""
+        * Waiting for media user engagement : please click/touch page *
+    """)
+        while not platform.window.gardenStartRequested:
+            await asyncio.sleep(.1)
+
+    platform.window.MM.UME = True
+    platform.window.setGameLoadingStage("Preparing game engine...")
+
+    # start async top level machinery if not started and add a console in any case if requested.
+    await TopLevel_async_handler.start_toplevel(platform.shell, console=window.python.config.debug)
+
+    # now that apk is mounted we have access to font cache
+    # but we need to fill __file__/__name__ that are not yet set
+    __import__(__name__).__file__ = main
+
+
+    def ui_callback(pkg):
+        platform.window.setGameLoadingStage("Preparing game engine...")
+        print(f"installing {pkg}")
+
+    await shell.source(main, callback=ui_callback)
+
+    # if you don't reach that step
+    # your main.py has an infinite sync loop somewhere !
+    print("noctxl.html: ready")
+
+    shell.interactive()
+
+# Keep the runtime's expected entry point and surface real loading errors.
+async def custom_site():
+    try:
+        await load_game()
+    except Exception:
+        platform.window.showGameLoadingError()
+        raise
+
+asyncio.run( custom_site() )
+
+
+
+
+
+
+
+
+
+
+
+
+# BEGIN BLOCK
+#
+# now this is the html part you can (and should) customize
+# It is not mandatory : pygame-script when it reads the first line (also called
+# shebang ) of above code create absolute minimal widget set
+# required for running with default rules
+#
+# do not alter that comment block it is separating python code from html code
+# =============================================================================
+# --></script><head><!--
+Pygbag browser template, derived from pygame-web/pygbag commit dd6c8639c7e7765f978839cb47430477a48d672f.
+MIT License. Copyright (c) 2022 pygame-web. Full notice: pygbag-LICENSE.txt.
+Changes: remove unused BrowserFS request, start on an explicit page gesture, show loading instructions, fit the game to the viewport on a black background, and preserve pixel rendering.
+
+//=============================================================================
+//
+//
+//
+//
+//
+//
+//
+
+    {%- if cookiecutter.comment != "" -%}
+{{cookiecutter.comment}}
+    {% endif %}
+
+--><script type="application/javascript">
+// END BLOCK
+
+
+
+// this dict is available under PyConfig.config from __main__
+
+config = {
+    xtermjs : "{{cookiecutter.xtermjs}}" ,
+    _sdl2 : "canvas",
+    user_canvas : 0,
+    user_canvas_managed : 0,
+    gui_divider : 1,
+    // The page gesture below handles startup instead of the silent autoplay probe.
+    ume_block : 0,
+    can_close : {{cookiecutter.can_close}},
+    archive : "{{cookiecutter.archive}}",
+    gui_debug : 2,
+    cdn : "{{cookiecutter.cdn}}",
+    autorun : {{cookiecutter.autorun}},
+    PYBUILD : "{{cookiecutter.PYBUILD}}",
+    fb_ar   :  (793 / 650),
+    fb_width : "{{cookiecutter.width}}",
+    fb_height : "{{cookiecutter.height}}"
+}
+
+globalThis.gardenStartRequested = false;
+globalThis.gardenStartReady = false;
+globalThis.gardenLoadingDone = false;
+globalThis.gardenLoadingFailed = false;
+let gardenLoadingStage = "Loading game engine...";
+
+function setGameLoadingStage(text) {
+    if (globalThis.gardenLoadingDone || globalThis.gardenLoadingFailed) return;
+    gardenLoadingStage = text;
+    const title = document.getElementById("game-loading-title");
+    const detail = document.getElementById("game-loading-detail");
+    const meter = document.getElementById("game-loading-meter");
+    if (title) title.textContent = globalThis.gardenStartRequested ? "Starting The Garden of Eden" : "Loading The Garden of Eden";
+    if (detail) detail.textContent = text;
+    if (meter) { meter.hidden = false; meter.removeAttribute("value"); }
+}
+
+function showGameStartPrompt() {
+    if (globalThis.gardenLoadingFailed) return;
+    document.getElementById("game-loading-title").textContent = "Click anywhere or press Enter to start The Garden of Eden";
+    document.getElementById("game-loading-detail").textContent = "";
+    document.getElementById("game-loading-meter").hidden = true;
+}
+
+function finishGameLoading() {
+    globalThis.gardenLoadingDone = true;
+    document.getElementById("game-status").style.display = "none";
+}
+
+function showGameLoadingError() {
+    if (globalThis.gardenLoadingDone) return;
+    globalThis.gardenLoadingFailed = true;
+    document.getElementById("game-loading-title").textContent = "The game could not finish loading";
+    document.getElementById("game-loading-detail").textContent = "Refresh the page to try again.";
+    document.getElementById("game-loading-meter").hidden = true;
+    document.getElementById("game-loading-hint").textContent = "";
+}
+
+// Observe the archive stream without copying or buffering it a second time.
+const gardenFetch = globalThis.fetch.bind(globalThis);
+globalThis.fetch = async function (input, options) {
+    const url = new URL(typeof input === "string" || input instanceof URL ? input : input.url, location.href);
+    const isArchive = url.origin === location.origin && /garden-of-eden[^/]*\.(tar\.gz|apk)$/.test(url.pathname);
+    const isEnginePackage = /pygame_ce.*\.whl$/.test(url.pathname);
+    if (isEnginePackage) setGameLoadingStage("Preparing game engine...");
+    try {
+        const response = await gardenFetch(input, options);
+        if ((isArchive || isEnginePackage) && !response.ok) showGameLoadingError();
+        if (!isArchive || !response.ok || !response.body || typeof TransformStream === "undefined") return response;
+        const total = response.headers.get("Content-Encoding") ? 0 : Number(response.headers.get("Content-Length") || 0);
+        let loaded = 0;
+        let updated = 0;
+        const body = response.body.pipeThrough(new TransformStream({
+            transform(chunk, controller) {
+                loaded += chunk.byteLength;
+                if (performance.now() - updated > 100 || loaded === total) {
+                    updated = performance.now();
+                    const detail = document.getElementById("game-loading-detail");
+                    const meter = document.getElementById("game-loading-meter");
+                    if (detail && !globalThis.gardenLoadingDone) {
+                        const size = (loaded / 1000000).toFixed(1);
+                        detail.textContent = total ? `Loading artwork and sound: ${size} / ${(total / 1000000).toFixed(1)} MB` : `Loading artwork and sound: ${size} MB`;
+                        if (total) { meter.max = total; meter.value = loaded; }
+                    }
+                }
+                controller.enqueue(chunk);
+            }
+        }));
+        return new Response(body, { status: response.status, statusText: response.statusText, headers: response.headers });
+    } catch (error) {
+        if (isArchive || isEnginePackage) showGameLoadingError();
+        throw error;
+    }
+};
+
+function requestGameStart(event) {
+    if (globalThis.gardenLoadingFailed) return;
+    if (!event.isTrusted) return;
+    if (event.type === "keydown" && event.key !== "Enter" && event.key !== " ") return;
+    if (event.type === "click" && event.button !== 0) return;
+
+    globalThis.gardenStartRequested = true;
+    if (globalThis.MM) globalThis.MM.UME = true;
+    setGameLoadingStage(globalThis.gardenStartReady ? "Preparing game engine..." : gardenLoadingStage);
+    document.getElementById("canvas")?.focus({ preventScroll: true });
+
+    window.removeEventListener("click", requestGameStart, true);
+    window.removeEventListener("keydown", requestGameStart, true);
+}
+
+// Capture gestures anywhere on the page, including the black margins.
+window.addEventListener("click", requestGameStart, true);
+window.addEventListener("keydown", requestGameStart, true);
+
+</script>
+
+    <title>{{cookiecutter.title}}</title>
+    <meta charset="UTF-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="height=device-height, initial-scale=1.0">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes"/>
+
+
+    <link rel="icon" type="image/png" href="favicon.png" sizes="16x16">
+
+    <style>
+        html, body {
+            width: 100%;
+            height: 100%;
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background: #000 !important;
+        }
+        #game-status { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 24px; box-sizing: border-box; text-align: center; color: #fff; background: #000; font: 20px monospace; pointer-events: none; z-index: 20; }
+        #game-loading-title { max-width: 44ch; }
+        #game-loading-detail { color: #bbb; font-size: 14px; }
+        #game-loading-meter { width: min(320px, 80vw); height: 8px; accent-color: #d4af37; }
+        #game-loading-meter[hidden] { display: none; }
+        #game-loading-hint { max-width: 44ch; color: #888; font-size: 12px; line-height: 1.5; }
+        /* The runtime fits the canvas; keep it at the top instead of centering vertically. */
+        #canvas {
+            top: 0 !important;
+            bottom: auto !important;
+            margin: 0 auto !important;
+            border: 0 !important;
+            border-radius: 0;
+            outline: none;
+            image-rendering: pixelated;
+        }
+        #status {
+            display: inline-block;
+            vertical-align: top;
+            margin-top: 20px;
+            margin-left: 30px;
+            font-weight: bold;
+            color: rgb(120, 120, 120);
+        }
+
+        #progress {
+            height: 20px;
+            width: 300px;
+        }
+
+        div.emscripten { text-align: center; }
+        div.emscripten_border { border: 1px solid black; }
+        div.thick_border { border: 4px solid black; }
+
+        /* the canvas *must not* have any border or padding, or mouse coords will be wrong */
+        /* average size of droid screen 470dp x 320dp  */
+        canvas.emscripten {
+            border: 0px none;
+            background-color: transparent;
+            width: 100%;
+            height: 100%;
+            z-index: 5;
+
+            padding: 0;
+            margin: 0 auto;
+
+            position: absolute;
+            top: 0;
+            bottom: 0;
+            left: 0;
+            right: 0;
+        }
+
+        body {
+            font-family: arial;
+        }
+
+        .topright{
+           position:absolute;
+           top:0px;
+           right:0px;
+        }
+
+        .bottomright {
+            position:absolute;
+            top: 40%;
+            right: 0px;
+        }
+
+        .center {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .trinfo{
+           position: relative;
+           right: 0px;
+           border: 1px solid black;
+        }
+
+        .framed{
+           position: relative;
+           top: 150px;
+           right: 10px;
+           border: 1px solid black;
+        }
+    </style>
+
+    <script>
+/*
+        if (navigator.serviceWorker)
+            navigator.serviceWorker.register("{{cookiecutter.cdn}}pygbag{{cookiecutter.version}}.js")
+        else
+            console.warn("Service workers not supported")
+*/
+    </script>
+
+
+</head>
+
+<body>
+    <div id="game-status" role="status" aria-live="polite">
+        <div id="game-loading-title">Loading The Garden of Eden</div>
+        <div id="game-loading-detail">Loading game engine...</div>
+        <progress id="game-loading-meter" aria-label="Game download progress"></progress>
+        <div id="game-loading-hint">The first visit downloads the game engine. Keep this tab open while it loads.</div>
+    </div>
+
+    <div id="transfer" align=center>
+<!--        <div class="spinner" id='spinner'></div> -->
+        <div class="emscripten" id="status">Downloading...</div>
+        <div class="emscripten">
+            <progress value="0" max="100" id="progress"></progress>
+        </div>
+    </div>
+
+
+
+    <canvas class="emscripten" id="canvas"
+width="1px"
+height="1px"
+    oncontextmenu="event.preventDefault()" tabindex=1>
+    </canvas>
+
+    <canvas class="emscripten" id="canvas3d"
+width="{{cookiecutter.width}}px"
+height="{{cookiecutter.height}}px"
+    oncontextmenu="event.preventDefault()" tabindex=1 hidden>
+    </canvas>
+
+    <div id=html></div>
+
+    <div id=crt  class=bottomright >
+
+        <div id="system" hidden>
+            <div class="button-container">
+                <button id="aiostop" disabled>AIO ⏏︎</button>
+                <button id="aiopaused_true" disabled>AIO ■</button>
+                <button id="aiopaused_false" disabled>AIO ▶</button>
+                <button id="pygame_mixer_music_pause" disabled>Music ■</button>
+            </div>
+
+            <div class="button-container">
+                <div id=load_min>min</div>
+                <div id=load_avg>avg</div>
+                <div id=load_max>max</div>
+              <button id="load_rst" disabled>RESET</button>
+            </div>
+
+            <div id="level">(battery level unknown)</div>
+            <div id="stateBattery">(charging state unknown)</div>
+
+        </div>
+
+        <div id=box class="emscripten_border" hidden=true>
+
+            <div id="info" class="trinfo"></div>
+
+            <iframe id="iframe" class="framed" name="iframe"
+width="470px" height="90%"
+allowtransparency="true"
+style="z-index: 10;"
+style="background: #FFFFFF;"
+frameborder="1"
+                allowfullscreen="true"
+                webkitallowfullscreen="true"
+                msallowfullscreen="true"
+                mozallowfullscreen="true"
+                sandbox="allow-same-origin allow-top-navigation allow-scripts allow-pointer-lock"
+                allow="autoplay; fullscreen *; geolocation; microphone; camera; midi; monetization; xr-spatial-tracking; gamepad; gyroscope; accelerometer; xr; cross-origin-isolated"
+                src="{{cookiecutter.cdn}}empty.html"
+                scrolling="yes">
+            </iframe>
+        </div>
+
+    </div>
+
+
+    <div id="dlg" hidden>
+        <input type="file" id="dlg_multifile" multiple accept="image/*">
+        <label for="dlg_multifile">Select files</label>
+    </div>
+
+    <div id="pyconsole">
+        <div id="terminal" tabIndex=1 align="left"></div>
+    </div>
+
+    <script type="application/javascript">
+
+    globalThis.__canvas_resized = (self, ecw, ech) => {
+        console.warn("TODO: panda3d canvas monitor", self, ecw, ech)
+    }
+
+    async function custom_onload(debug_hidden) {
+        // this is called before anythinh python is loaded
+        // make your js customization here
+        console.log(__FILE__, "custom_onload")
+
+        pyconsole.hidden = debug_hidden
+        system.hidden = debug_hidden
+        transfer.hidden = debug_hidden
+        info.hidden = debug_hidden
+        box.hidden =  debug_hidden
+    }
+
+    function custom_prerun(){
+        // no python main and no (MEMFS + VFS) yet.
+        console.log(__FILE__, "custom_prerun")
+
+    }
+
+    function custom_postrun(){
+        // python main and no VFS filesystem yet.
+        console.log(__FILE__, "custom_postrun")
+
+    }
+
+    function debug() {
+        // allow to gain access to dev tools from js console
+        // but only on desktop. difficult to reach when in iframe
+        python.config.debug = true
+        custom_onload(false)
+        Module.PyRun_SimpleString("shell.uptime()")
+        window_resize()
+    }
+
+    function info_inline(data){
+        document.getElementById("info").innerHTML = data
+    }
+
+    function info_online(url) {
+        // display info about current APK
+        fetch( url /*, options */)
+            .then((response) => response.text())
+            .then((html) => {
+                info_inline(html);
+        })
+        .catch((error) => {
+            console.warn(error);
+        });
+    }
+
+    function frame_online(url) {
+        window.frames["iframe"].location = url;
+    }
+
+    </script>
+
+</body>
+</html>

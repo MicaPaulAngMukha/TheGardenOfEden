@@ -1,14 +1,13 @@
 import pygame
+import asyncio
 import sys
 import os
 import math
 import random
 import pytmx
 import collections
-import TheGuardian
-import TheGarden
 from display_scaler import DisplayScaler
-from resource_path import resource_path
+from resource_path import resource_path, audio_path
 from difficulty_manager import DifficultyManager
 from god_entity import GodEntity
 
@@ -965,13 +964,13 @@ def draw_twins_dialog(surface, speaker, typewriter):
 # ─────────────────────────────────────────────────────────────────────────────
 # MAIN
 # ─────────────────────────────────────────────────────────────────────────────
-def main(player_held_key=None):
+async def main(player_held_key=None):
     walls, wall_set, abel_ban_tile, cain_ban_tile, \
         abel_spawn, cain_spawn, interactive_tiles, exit_tiles, entrance_tiles = build_from_tmx()
 
     fragments = spawn_fragments(interactive_tiles, wall_set, 6)
 
-    pygame.mixer.music.load(os.path.join(BASE_DIR, "audio", "25. Tales by Firelight.mp3"))
+    pygame.mixer.music.load(audio_path("25. Tales by Firelight.mp3"))
     pygame.mixer.music.set_volume(0.5)
     pygame.mixer.music.play(-1)
 
@@ -1026,6 +1025,7 @@ def main(player_held_key=None):
 
     while True:
         clock.tick(60)
+        await asyncio.sleep(0)
 
         solid = list(walls)
         hint  = None
@@ -1033,10 +1033,10 @@ def main(player_held_key=None):
         # ── Events ──────────────────────────────────────────────────────────
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
-                pygame.quit(); sys.exit()
+                return
             if event.type == pygame.KEYDOWN:
                 if event.key == pygame.K_ESCAPE:
-                    pygame.quit(); sys.exit()
+                    return
 
                 if state == STATE_PLAY:
                     if event.key == pygame.K_e:
@@ -1130,13 +1130,13 @@ def main(player_held_key=None):
 
                 elif state == STATE_GAME_OVER:
                     if event.key == pygame.K_r:
-                        main(); return
+                        await main(player.held_key); return
                     if event.key == pygame.K_ESCAPE:
-                        pygame.quit(); sys.exit()
+                        return
 
                 elif state == STATE_WIN:
                     if event.key in (pygame.K_RETURN, pygame.K_SPACE):
-                        pygame.quit(); sys.exit()
+                        return
 
         # ── Game logic ───────────────────────────────────────────────────────
         if state == STATE_PLAY:
@@ -1360,7 +1360,10 @@ def main(player_held_key=None):
                 [("R", "Try again"), ("Esc", "Quit")])
 
         elif state == STATE_WIN:
-            TheGuardian.main(player.held_key)
+            import TheGuardian
+
+            await TheGuardian.main(player.held_key)
+            return
 
         if state == STATE_TWINS_DIALOG and dialog_index < len(twins_dialog):
             speaker, _ = twins_dialog[dialog_index]
@@ -1436,7 +1439,7 @@ def _near_door_twins(player_rect, door_rects, radius=50):
     return door_union.inflate(radius * 2, radius * 2).colliderect(player_rect)
 
 
-def god_main(god, lives=MAX_LIVES):
+async def god_main(god, lives=MAX_LIVES):
     DOOR_KICK_MIN = 4
     DOOR_KICK_MAX = 8
 
@@ -1468,13 +1471,14 @@ def god_main(god, lives=MAX_LIVES):
 
     while True:
         clock.tick(60)
+        await asyncio.sleep(0)
 
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
-                pygame.quit(); sys.exit()
+                return
             if event.type == pygame.KEYDOWN:
                 if event.key == pygame.K_ESCAPE:
-                    pygame.quit(); sys.exit()
+                    return
 
                 if state == STATE_RUN:
                     if event.key == pygame.K_e:
@@ -1488,9 +1492,9 @@ def god_main(god, lives=MAX_LIVES):
 
                 elif state == STATE_DEAD:
                     if event.key == pygame.K_r:
-                        god_main(god, lives); return
+                        await god_main(god, lives); return
                     if event.key == pygame.K_ESCAPE:
-                        pygame.quit(); sys.exit()
+                        return
 
         if state == STATE_RUN:
             keys = pygame.key.get_pressed()
@@ -1540,7 +1544,7 @@ def god_main(god, lives=MAX_LIVES):
                 exit_zone = pygame.Rect(0, 0, WIDTH, 4 * T)
                 if player.rect.colliderect(exit_zone):
                     import TheNaga
-                    TheNaga.god_main(god, player.lives)
+                    await TheNaga.god_main(god, player.lives)
                     return
 
         # ── Draw ──────────────────────────────────────────────────────────────
@@ -1614,4 +1618,4 @@ def god_main(god, lives=MAX_LIVES):
 
 
 if __name__ == "__main__":
-    main()
+    asyncio.run(main())

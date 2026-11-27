@@ -1,8 +1,9 @@
 import pygame
 import sys
 import os
-import Start
+import asyncio
 from display_scaler import DisplayScaler
+from resource_path import audio_path
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
@@ -174,11 +175,11 @@ class Prologue:
     Usage:
         from Prologue import Prologue
         p = Prologue(screen, clock)
-        p.run()          # blocks until finished or skipped
+        await p.run()    # yields frames until finished or skipped
     """
 
     def __init__(self, screen: pygame.Surface, clock: pygame.time.Clock):
-        pygame.mixer.music.load(os.path.join(BASE_DIR, "audio", "PrologueMusic.mp3"))
+        pygame.mixer.music.load(audio_path("PrologueMusic.mp3"))
         pygame.mixer.music.set_volume(0.5)
         pygame.mixer.music.play(-1)
         self.screen = screen
@@ -280,8 +281,8 @@ class Prologue:
                 self._finished = True
 
     # ── public ─────────────────────────────────────────────────────────────
-    def run(self):
-        """Block until the prologue ends or the player skips it entirely."""
+    async def run(self):
+        """Play until the prologue ends or the player skips it entirely."""
         self._finished = False
 
         while not self._finished:
@@ -292,7 +293,7 @@ class Prologue:
             # ── events ────────────────────────────────────────────────────
             for event in pygame.event.get():
                 if event.type == pygame.QUIT:
-                    pygame.quit(); sys.exit()
+                    return
 
                 if event.type == pygame.KEYDOWN:
                     if event.key == pygame.K_ESCAPE:
@@ -370,9 +371,10 @@ class Prologue:
             # Scale and display with letterboxing/pillarboxing
             self.scaler.display(self.screen, self.game_surface)
             pygame.display.flip()
+            await asyncio.sleep(0)
 
         pygame.mixer.music.fadeout(800)
-        pygame.time.wait(850)
+        await asyncio.sleep(0.85)
 
     def _draw_text(self, text: str, max_w: int, y_start: int):
         """Draw word-wrapped text centred at the bottom bar."""
@@ -400,19 +402,21 @@ class Prologue:
 # ═══════════════════════════════════════════════════════════════════════════
 # Stand-alone test entry point
 # ═══════════════════════════════════════════════════════════════════════════
-def main():
+async def main():
     pygame.init()
     screen = pygame.display.set_mode((WIDTH, HEIGHT), pygame.RESIZABLE)
     clock  = pygame.time.Clock()
 
     p = Prologue(screen, clock)
-    p.run()
+    await p.run()
 
     # After prologue → hand off to start menu (or wherever)
     # import StartMenu; StartMenu.main()
-    Start.main()
-    pygame.quit()
+    import Start
+
+    await Start.main()
+    return
 
 
 if __name__ == "__main__":
-    main()
+    asyncio.run(main())

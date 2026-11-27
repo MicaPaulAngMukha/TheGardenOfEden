@@ -1,13 +1,13 @@
 import pygame
+import asyncio
 import sys
 import os
 import math
 import random
 import pytmx
 import collections
-import TheGarden
 from display_scaler import DisplayScaler
-from resource_path import resource_path
+from resource_path import resource_path, audio_path
 from difficulty_manager import DifficultyManager
 from god_entity import GodEntity, Lightning
 
@@ -90,7 +90,7 @@ except Exception:
 
 # ── Stone scrape sound ────────────────────────────────────────────────────────
 try:
-    stone_scrape_sfx = pygame.mixer.Sound(os.path.join(BASE_DIR, "audio", "Stone_Scrape.mp3"))
+    stone_scrape_sfx = pygame.mixer.Sound(audio_path("Stone_Scrape.mp3"))
     stone_scrape_sfx.set_volume(0.55)
 except Exception:
     stone_scrape_sfx = None
@@ -677,7 +677,7 @@ def draw_simple_dialog(surface, lines, options=None):
 # =============================================================================
 # FLASH HELPERS
 # =============================================================================
-def flash_to_black(duration_ms=300):
+async def flash_to_black(duration_ms=300):
     overlay = pygame.Surface((WIDTH, HEIGHT))
     overlay.fill((0, 0, 0))
     for alpha in range(0, 256, 12):
@@ -685,10 +685,11 @@ def flash_to_black(duration_ms=300):
         screen.blit(overlay, (0, 0))
         pygame.display.flip()
         clock.tick(60)
-    pygame.time.wait(duration_ms)
+        await asyncio.sleep(0)
+    await asyncio.sleep(duration_ms / 1000)
 
 
-def flash_from_black():
+async def flash_from_black():
     overlay = pygame.Surface((WIDTH, HEIGHT))
     overlay.fill((0, 0, 0))
     for alpha in range(255, -1, -12):
@@ -696,6 +697,7 @@ def flash_from_black():
         screen.blit(overlay, (0, 0))
         pygame.display.flip()
         clock.tick(60)
+        await asyncio.sleep(0)
 
 
 # =============================================================================
@@ -713,9 +715,7 @@ STATE_HAMMER_DIALOG = "hammer_dialog"
 # =============================================================================
 # MAIN
 # =============================================================================
-def main(player_held_key=None):
-    import TheGuardian  # next level
-
+async def main(player_held_key=None):
     walls, wall_set, statue_spawns, hammer_pool, exit_tiles, entrance_tiles = build_from_tmx()
 
     statues    = [Statue(name, spawn) for name, spawn in statue_spawns.items()]
@@ -777,7 +777,7 @@ def main(player_held_key=None):
     typewriter.set_text(CUTSCENE[0][1])
 
     try:
-        pygame.mixer.music.load(os.path.join(BASE_DIR, "audio", "23. The Last Watch.mp3"))
+        pygame.mixer.music.load(audio_path("23. The Last Watch.mp3"))
         pygame.mixer.music.set_volume(0.5)
         pygame.mixer.music.play(-1)
     except Exception:
@@ -785,16 +785,17 @@ def main(player_held_key=None):
 
     while True:
         clock.tick(60)
+        await asyncio.sleep(0)
 
         is_light_phase = (pulse_phase == "light")
 
         # ── Events ────────────────────────────────────────────────────────────
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
-                pygame.quit(); sys.exit()
+                return
             if event.type == pygame.KEYDOWN:
                 if event.key == pygame.K_ESCAPE:
-                    pygame.quit(); sys.exit()
+                    return
 
                 if state == STATE_CUTSCENE:
                     if event.key in (pygame.K_RETURN, pygame.K_SPACE):
@@ -807,7 +808,7 @@ def main(player_held_key=None):
                                 if cs_index == 2 and not cs_auto_done:
                                     cs_auto_done = True
                                     # Lights out
-                                    flash_to_black(400)
+                                    await flash_to_black(400)
                                     darkness_active = True
                                     pulse_phase = "dark"
                                     pulse_alpha = 245
@@ -824,9 +825,10 @@ def main(player_held_key=None):
                                         scaler.display(screen, game_surface)
                                         pygame.display.flip()
                                         clock.tick(60)
-                                    pygame.time.wait(200)
+                                        await asyncio.sleep(0)
+                                    await asyncio.sleep(0.2)
                                     # Lights flicker back on
-                                    flash_from_black()
+                                    await flash_from_black()
                                     darkness_active = False
                                     pulse_phase = "light"
                                     pulse_alpha = 0
@@ -867,17 +869,19 @@ def main(player_held_key=None):
 
                 elif state == STATE_GAME_OVER:
                     if event.key == pygame.K_r:
-                        main(); return
+                        await main(player.held_key); return
                     if event.key == pygame.K_ESCAPE:
-                        pygame.quit(); sys.exit()
+                        return
 
                 elif state == STATE_WIN:
                     if event.key in (pygame.K_RETURN, pygame.K_SPACE):
                         try:
-                            TheGuardian.main()
+                            import TheGuardian
+
+                            await TheGuardian.main(player.held_key)
                         except Exception:
                             pass
-                        pygame.quit(); sys.exit()
+                        return
 
         # ── Cutscene tick ─────────────────────────────────────────────────────
         if state == STATE_CUTSCENE:
@@ -1065,16 +1069,15 @@ def main(player_held_key=None):
 
         elif state == STATE_WIN:
             pygame.mixer.music.fadeout(500)
-            TheGarden.main(player.held_key)
-            pygame.quit()
+            import TheGarden
+
+            await TheGarden.main(player.held_key)
+            return
 
         # Scale and display the game surface with letterboxing/pillarboxing
         scaler.display(screen, game_surface)
         pygame.display.flip()
 
-
-if __name__ == "__main__":
-    main()
 
 # =============================================================================
 # LIGHTNING  —  duplicated from TheGarden to avoid circular import
@@ -1134,15 +1137,13 @@ class Lightning:
 # =============================================================================
 # GOD_MAIN  —  backtrack mode (god chasing player back through empty room)
 # =============================================================================
-def god_main(god, lives=MAX_LIVES):
+async def god_main(god, lives=MAX_LIVES):
     """
     Called from TheGarden when the player escapes back through the Garden exit.
     The statue room is empty — all statues already smashed. The god chases the
     player from the top of the map down to the bottom exit door, which must be
     kicked open. Music is already playing (Hostile_March_BattleTheme.wav).
     """
-    import TheGuardian   # next level in the backtrack chain
-
     walls, wall_set, statue_spawns, hammer_pool, exit_tiles, entrance_tiles = build_from_tmx()
     # Reset god position and timers for this level
     god.rect.x = WIDTH // 2 - god.SIZE // 2
@@ -1179,14 +1180,15 @@ def god_main(god, lives=MAX_LIVES):
 
     while True:
         clock.tick(60)
+        await asyncio.sleep(0)
 
         # ── Events ────────────────────────────────────────────────────────────
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
-                pygame.quit(); sys.exit()
+                return
             if event.type == pygame.KEYDOWN:
                 if event.key == pygame.K_ESCAPE:
-                    pygame.quit(); sys.exit()
+                    return
 
                 if state == STATE_PLAY:
                     if event.key == pygame.K_e:
@@ -1199,9 +1201,9 @@ def god_main(god, lives=MAX_LIVES):
 
                 elif state == STATE_GAME_OVER:
                     if event.key == pygame.K_r:
-                        god_main(god); return
+                        await god_main(god, lives); return
                     if event.key == pygame.K_ESCAPE:
-                        pygame.quit(); sys.exit()
+                        return
 
         if state == STATE_PLAY:
             keys = pygame.key.get_pressed()
@@ -1209,7 +1211,9 @@ def god_main(god, lives=MAX_LIVES):
             if door_open:
                 exit_zone = pygame.Rect(0, 0, WIDTH, 4 * T)
                 if player.rect.colliderect(exit_zone):
-                    TheGuardian.god_main(god, player.lives)
+                    import TheGuardian
+
+                    await TheGuardian.god_main(god, player.lives)
                     return
             else:
                 active_walls = walls
@@ -1256,7 +1260,9 @@ def god_main(god, lives=MAX_LIVES):
             if door_open:
                 exit_zone = pygame.Rect(0, HEIGHT - 4 * T, WIDTH, 4 * T)
                 if player.rect.colliderect(exit_zone):
-                    TheGuardian.god_main(god, player.lives)
+                    import TheGuardian
+
+                    await TheGuardian.god_main(god, player.lives)
                     return
 
         # ── Draw ──────────────────────────────────────────────────────────────
@@ -1340,3 +1346,7 @@ def _near_door(player_rect, door_rects, radius=50):
         return False
     door_union = door_rects[0].unionall(door_rects[1:])
     return door_union.inflate(radius * 2, radius * 2).colliderect(player_rect)
+
+
+if __name__ == "__main__":
+    asyncio.run(main())

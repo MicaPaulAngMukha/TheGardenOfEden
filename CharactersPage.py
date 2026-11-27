@@ -1,6 +1,7 @@
 import os
 import pygame
 import sys
+import asyncio
 from display_scaler import DisplayScaler
 
 # --- Init ---
@@ -236,7 +237,7 @@ def draw_characters_screen(current_index, mouse_pos):
     
     return back_rect, left_arrow_rect, right_arrow_rect
 
-def main():
+async def main():
     current_index = 0
     
     while True:
@@ -251,8 +252,7 @@ def main():
         
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
-                pygame.quit()
-                sys.exit()
+                return
             
             if event.type == pygame.KEYDOWN:
                 if event.key == pygame.K_ESCAPE:
@@ -279,6 +279,7 @@ def main():
         
         draw_characters_screen(current_index, mouse_pos)
         clock.tick(60)
+        await asyncio.sleep(0)
 
 if __name__ == "__main__":
-    main()
+    asyncio.run(main())

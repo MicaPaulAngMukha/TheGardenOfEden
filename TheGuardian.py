@@ -1,14 +1,13 @@
 import pygame
+import asyncio
 import sys
 import os
 import math
 import random
 import pytmx
 import collections
-import TheStatues
-import TheGarden
 from display_scaler import DisplayScaler
-from resource_path import resource_path
+from resource_path import resource_path, audio_path
 from difficulty_manager import DifficultyManager
 from god_entity import GodEntity, Lightning
 
@@ -762,7 +761,7 @@ def draw_simple_dialog(surface, lines, options=None):
 # =============================================================================
 # FLASH TO BLACK
 # =============================================================================
-def flash_to_black(surface, clk):
+async def flash_to_black(surface, clk):
     overlay = pygame.Surface((WIDTH, HEIGHT))
     overlay.fill((0, 0, 0))
     for alpha in range(0, 256, 8):
@@ -771,13 +770,14 @@ def flash_to_black(surface, clk):
         scaler.display(screen, surface)
         pygame.display.flip()
         clk.tick(60)
-    pygame.time.wait(300)
+        await asyncio.sleep(0)
+    await asyncio.sleep(0.3)
 
 
 # =============================================================================
 # MAIN
 # =============================================================================
-def main(player_held_key=None):
+async def main(player_held_key=None):
     exit_unlocked = False
 
     walls, wall_set, bush_tiles, exit_tiles, entrance_tiles, walls_exit = build_from_tmx()
@@ -790,14 +790,14 @@ def main(player_held_key=None):
     last_known_pos = None
 
     try:
-        pygame.mixer.music.load(os.path.join(BASE_DIR, "audio", "30. The Hidden Glade.mp3"))
+        pygame.mixer.music.load(audio_path("30. The Hidden Glade.mp3"))
         pygame.mixer.music.set_volume(0.4)
         pygame.mixer.music.play(-1)
     except Exception:
         pass
 
     try:
-        bush_rustle = pygame.mixer.Sound(os.path.join(BASE_DIR, "audio", "bush_rustle.mp3"))
+        bush_rustle = pygame.mixer.Sound(audio_path("bush_rustle.mp3"))
         bush_rustle.set_volume(0.6)
     except Exception:
         bush_rustle = None
@@ -845,14 +845,15 @@ def main(player_held_key=None):
 
     while True:
         clock.tick(60)
+        await asyncio.sleep(0)
 
         # ── Events ────────────────────────────────────────────────────────────
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
-                pygame.quit(); sys.exit()
+                return
             if event.type == pygame.KEYDOWN:
                 if event.key == pygame.K_ESCAPE:
-                    pygame.quit(); sys.exit()
+                    return
 
                 if state in (STATE_INTRO, STATE_WARNING, STATE_DARKNESS_DLG, STATE_GOD_SPAWN):
                     if event.key in (pygame.K_RETURN, pygame.K_SPACE):
@@ -907,13 +908,13 @@ def main(player_held_key=None):
 
                 elif state == STATE_GAME_OVER:
                     if event.key == pygame.K_r:
-                        main(); return
+                        await main(player.held_key); return
                     if event.key == pygame.K_ESCAPE:
-                        pygame.quit(); sys.exit()
+                        return
 
                 elif state == STATE_WIN:
                     if event.key in (pygame.K_RETURN, pygame.K_SPACE):
-                        pygame.quit(); sys.exit()
+                        return
 
         # ── Typewriter tick ───────────────────────────────────────────────────
         if state in (STATE_INTRO, STATE_WARNING, STATE_DARKNESS_DLG, STATE_GOD_SPAWN):
@@ -937,9 +938,9 @@ def main(player_held_key=None):
                     chase_active = False  # ← was True
                     guardian.chasing = False  # ← was True
                     guardian.speed = GUARD_SPEED_NORMAL
-                    flash_to_black(game_surface, clock)
+                    await flash_to_black(game_surface, clock)
                     pygame.mixer.music.fadeout(500)  # ← add
-                    pygame.mixer.music.load(os.path.join(BASE_DIR, "audio", "Hostile_March_BattleTheme.wav"))  # ← add
+                    pygame.mixer.music.load(audio_path("Hostile_March_BattleTheme.wav"))  # ← add
                     pygame.mixer.music.set_volume(0.5)  # ← add
                     pygame.mixer.music.play(-1)
                     state = STATE_PLAY
@@ -1125,16 +1126,15 @@ def main(player_held_key=None):
 
         elif state == STATE_WIN:
             pygame.mixer.music.fadeout(500)
-            TheStatues.main(player.held_key)
-            pygame.quit()
+            import TheStatues
+
+            await TheStatues.main(player.held_key)
+            return
 
         # Scale and display the game surface with letterboxing/pillarboxing
         scaler.display(screen, game_surface)
         pygame.display.flip()
 
-
-if __name__ == "__main__":
-    main()
 
 # =============================================================================
 # GOD_MAIN  —  backtrack mode (guardian disabled, god chasing player to bottom)
@@ -1146,7 +1146,7 @@ def _near_door_guardian(player_rect, door_rects, radius=50):
     return door_union.inflate(radius * 2, radius * 2).colliderect(player_rect)
 
 
-def god_main(god, lives=MAX_LIVES):
+async def god_main(god, lives=MAX_LIVES):
     DOOR_KICK_MIN = 4
     DOOR_KICK_MAX = 8
 
@@ -1177,13 +1177,14 @@ def god_main(god, lives=MAX_LIVES):
 
     while True:
         clock.tick(60)
+        await asyncio.sleep(0)
 
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
-                pygame.quit(); sys.exit()
+                return
             if event.type == pygame.KEYDOWN:
                 if event.key == pygame.K_ESCAPE:
-                    pygame.quit(); sys.exit()
+                    return
 
                 if state == STATE_RUN:
                     if event.key == pygame.K_e:
@@ -1197,9 +1198,9 @@ def god_main(god, lives=MAX_LIVES):
 
                 elif state == STATE_DEAD:
                     if event.key == pygame.K_r:
-                        god_main(god, lives); return
+                        await god_main(god, lives); return
                     if event.key == pygame.K_ESCAPE:
-                        pygame.quit(); sys.exit()
+                        return
 
         if state == STATE_RUN:
             keys = pygame.key.get_pressed()
@@ -1249,7 +1250,7 @@ def god_main(god, lives=MAX_LIVES):
                 exit_zone = pygame.Rect(0, 0, WIDTH, 4 * T)
                 if player.rect.colliderect(exit_zone):
                     import TheTwins
-                    TheTwins.god_main(god, player.lives)
+                    await TheTwins.god_main(god, player.lives)
                     return
 
         # ── Draw ──────────────────────────────────────────────────────────────
@@ -1319,3 +1320,7 @@ def god_main(god, lives=MAX_LIVES):
         # Scale and display the game surface with letterboxing/pillarboxing
         scaler.display(screen, game_surface)
         pygame.display.flip()
+
+
+if __name__ == "__main__":
+    asyncio.run(main())

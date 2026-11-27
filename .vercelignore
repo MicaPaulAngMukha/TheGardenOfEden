@@ -1,0 +1,33 @@
+.git/
+.idea/
+.vscode/
+.venv/
+venv/
+env/
+ENV/
+__pycache__/
+**/__pycache__/
+build/
+dist/
+.vercel-build-deps/
+*.exe
+*.spec
+*.bat
+*.pyc
+.env*
+verification/
+
+# Keep source uploads small; these are the tracks referenced by the game.
+Audio/*
+!Audio/12. March of Iron.mp3
+!Audio/2. Echoes of the Keep.mp3
+!Audio/21. The Silent Lake.mp3
+!Audio/23. The Last Watch.mp3
+!Audio/25. Tales by Firelight.mp3
+!Audio/30. The Hidden Glade.mp3
+!Audio/GoldenBrown_ChipTune.mp3
+!Audio/Hostile_March_BattleTheme.wav
+!Audio/Moonlight_DungeonTheme.wav
+!Audio/PrologueMusic.mp3
+!Audio/Stone_Scrape.mp3
+!Audio/bush_rustle.mp3

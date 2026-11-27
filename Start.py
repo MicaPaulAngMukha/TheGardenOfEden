@@ -1,11 +1,11 @@
 import pygame
 import sys
 import random
-import TheNaga
+import asyncio
 import pytmx
 import os
 from display_scaler import DisplayScaler
-from resource_path import resource_path
+from resource_path import resource_path, audio_path
 from key_system import KeyEntity, spawn_keys, RazielDialoguePool
 
 # --- Init ---
@@ -258,7 +258,7 @@ MAP_TH   = tmx_data.tileheight  # 13
 MAP_PW   = tmx_data.width  * MAP_TW   # 61*13 = 793
 MAP_PH   = tmx_data.height * MAP_TH   # 50*13 = 650
 
-def fade_to_black():
+async def fade_to_black():
     overlay = pygame.Surface((WIDTH, HEIGHT))
     overlay.fill((0, 0, 0))
     for alpha in range(0, 255, 5):
@@ -267,6 +267,7 @@ def fade_to_black():
         scaler.display(screen, game_surface)
         pygame.display.flip()
         clock.tick(60)
+        await asyncio.sleep(0)
 
 
 # --- Player ---
@@ -896,8 +897,8 @@ def get_bush_rects():
                 bushes.append({"rect": r, "has_key": False})
     return bushes
 
-def main():
-    pygame.mixer.music.load(os.path.join(BASE_DIR, "audio", "2. Echoes of the Keep.mp3"))
+async def main():
+    pygame.mixer.music.load(audio_path("2. Echoes of the Keep.mp3"))
     pygame.mixer.music.set_volume(0.5)
     pygame.mixer.music.play(-1)
 
@@ -934,13 +935,14 @@ def main():
 
     while True:
         clock.tick(60)
+        await asyncio.sleep(0)
 
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
-                pygame.quit(); sys.exit()
+                return
             if event.type == pygame.KEYDOWN:
                 if event.key == pygame.K_ESCAPE:
-                    pygame.quit(); sys.exit()
+                    return
 
                 if state == STATE_CUTSCENE_DIALOG:
                     if event.key in (pygame.K_RETURN, pygame.K_SPACE):
@@ -1028,7 +1030,7 @@ def main():
 
                                     pygame.mixer.music.fadeout(1000)
 
-                                    pygame.mixer.music.load(os.path.join(BASE_DIR, "audio", "12. March of Iron.mp3"))
+                                    pygame.mixer.music.load(audio_path("12. March of Iron.mp3"))
 
                                     pygame.mixer.music.set_volume(0.7)
 
@@ -1059,9 +1061,11 @@ def main():
                                 typewriter.set_text(angel_dialog[dialog_index][1])
                             else:
                                 pygame.mixer.music.fadeout(500)
-                                fade_to_black()
-                                TheNaga.main(player.held_key)
-                                pygame.quit()
+                                await fade_to_black()
+                                import TheNaga
+
+                                await TheNaga.main(player.held_key)
+                                return
 
 
                 elif state == STATE_HIT:
@@ -1072,11 +1076,10 @@ def main():
 
                 elif state == STATE_GAME_OVER:
                     if event.key == pygame.K_r:
-                        main()
+                        await main()
                         return
                     if event.key == pygame.K_ESCAPE:
-                        pygame.quit();
-                        sys.exit()
+                        return
 
         if state in (STATE_ANGEL_DIALOG, STATE_GATE_DIALOG, STATE_KEY_DISCOVERY):
             typewriter.update()
@@ -1287,7 +1290,7 @@ def main():
         scaler.display(screen, game_surface)
         pygame.display.flip()
 
-def god_epilogue():
+async def god_epilogue():
     """
     Final epilogue — Mikhail and Raziel react after player escapes Eden.
     Called from TheNaga.god_main when player exits through the top.
@@ -1319,7 +1322,7 @@ def god_epilogue():
     typewriter.set_text(EPILOGUE[0][1])
 
     try:
-        pygame.mixer.music.load(os.path.join(BASE_DIR, "audio", "2. Echoes of the Keep.mp3"))
+        pygame.mixer.music.load(audio_path("2. Echoes of the Keep.mp3"))
         pygame.mixer.music.set_volume(0.4)
         pygame.mixer.music.play(-1)
     except Exception:
@@ -1335,13 +1338,14 @@ def god_epilogue():
 
     while True:
         clock.tick(60)
+        await asyncio.sleep(0)
 
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
-                pygame.quit(); sys.exit()
+                return
             if event.type == pygame.KEYDOWN:
                 if event.key == pygame.K_ESCAPE:
-                    pygame.quit(); sys.exit()
+                    return
 
                 if state == STATE_DIALOG:
                     if event.key in (pygame.K_RETURN, pygame.K_SPACE):
@@ -1356,7 +1360,7 @@ def god_epilogue():
 
                 elif state == STATE_END:
                     if event.key in (pygame.K_RETURN, pygame.K_SPACE):
-                        pygame.quit(); sys.exit()
+                        return
 
         # Cutscene: Player runs downward automatically
         if state == STATE_CUTSCENE_RUN:
@@ -1398,4 +1402,4 @@ def god_epilogue():
         pygame.display.flip()
 
 if __name__ == "__main__":
-    main()
+    asyncio.run(main())

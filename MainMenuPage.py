@@ -1,13 +1,12 @@
 import os.path
+import asyncio
 
 import pygame
 import sys
-import Start
 import os
-from Prologue import Prologue
-import CharactersPage
 from display_scaler import DisplayScaler
 from difficulty_config import validate_modifiers
+from resource_path import audio_path
 
 # --- Init ---
 pygame.init()
@@ -21,7 +20,7 @@ if validation_errors:
         print(f"  - {error}")
     print("Falling back to Normal Mode for all levels.")
 else:
-    print("✓ Difficulty configuration validated successfully.")
+    print("Difficulty configuration validated successfully.")
 print("=" * 50)
 WIDTH, HEIGHT = 793, 650
 screen = pygame.display.set_mode((WIDTH, HEIGHT), pygame.RESIZABLE)
@@ -40,9 +39,6 @@ background = pygame.image.load(os.path.join(BASE_DIR, "GardenBG.jpg")).convert()
 background = pygame.transform.scale(background, (WIDTH, HEIGHT))
 
 pygame.mixer.init()
-pygame.mixer.music.load(os.path.join(BASE_DIR, "audio", "GoldenBrown_ChipTune.mp3"))
-pygame.mixer.music.set_volume(0.5)
-pygame.mixer.music.play(-1)
 
 # --- Colors ---
 BLACK       = (0, 0, 0)
@@ -133,8 +129,20 @@ def draw_menu(mouse_pos):
     scaler.display(screen, game_surface)
     pygame.display.flip()
 
+def play_menu_music():
+    pygame.mixer.music.load(audio_path("GoldenBrown_ChipTune.mp3"))
+    pygame.mixer.music.set_volume(0.5)
+    pygame.mixer.music.play(-1)
+
+
 # --- Main Loop ---
-def main():
+async def main():
+    play_menu_music()
+    if sys.platform == "emscripten":
+        import platform
+
+        draw_menu((-1, -1))
+        platform.window.finishGameLoading()
     while True:
         # Get window mouse position and transform to game coordinates
         window_mouse_pos = pygame.mouse.get_pos()
@@ -147,13 +155,11 @@ def main():
 
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
-                pygame.quit()
-                sys.exit()
+                return
 
             if event.type == pygame.KEYDOWN:
                 if event.key == pygame.K_ESCAPE:
-                    pygame.quit()
-                    sys.exit()
+                    return
 
             if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
                 # Transform click position to game coordinates
@@ -165,22 +171,28 @@ def main():
                 for btn, rect in zip(buttons, rects):
                     if rect.collidepoint(click_pos) and btn["enabled"]:
                         if btn["id"] == "exit":
-                            pygame.quit()
-                            sys.exit()
+                            return
                         elif btn["id"] == "start":
-                             pygame.mixer.music.fadeout(500)
-                             p = Prologue(screen, clock)
-                             p.run()
-                             Start.main()
+                            from Prologue import Prologue
+
+                            pygame.mixer.music.fadeout(500)
+                            p = Prologue(screen, clock)
+                            await p.run()
+                            import Start
+
+                            await Start.main()
+                            play_menu_music()
                         elif btn["id"] == "characters":
-                             CharactersPage.main()
-                             # Restart music when returning from characters
-                             if not pygame.mixer.music.get_busy():
-                                 pygame.mixer.music.play(-1)
+                            import CharactersPage
+
+                            await CharactersPage.main()
+                            if not pygame.mixer.music.get_busy():
+                                play_menu_music()
 
 
         draw_menu(mouse_pos)
         clock.tick(60)
+        await asyncio.sleep(0)
 
 if __name__ == "__main__":
-    main()
+    asyncio.run(main())

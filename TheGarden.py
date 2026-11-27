@@ -1,11 +1,12 @@
 import pygame
+import asyncio
 import sys
 import os
 import math
 import random
 import pytmx
 from display_scaler import DisplayScaler
-from resource_path import resource_path
+from resource_path import resource_path, audio_path
 from difficulty_manager import DifficultyManager
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -843,12 +844,12 @@ STATE_END          = "end"
 # =============================================================================
 # MAIN
 # =============================================================================
-def main(player_held_key=None):
+async def main(player_held_key=None):
     walls, wall_set, tree_center, door_rects = build_from_tmx()
 
     # ── Music ──
     try:
-        pygame.mixer.music.load(os.path.join(BASE_DIR, "audio", "21. The Silent Lake.mp3"))
+        pygame.mixer.music.load(audio_path("21. The Silent Lake.mp3"))
         pygame.mixer.music.set_volume(0.4)
         pygame.mixer.music.play(-1)
     except Exception:
@@ -904,14 +905,15 @@ def main(player_held_key=None):
 
     while True:
         clock.tick(60)
+        await asyncio.sleep(0)
         shake.update()
 
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
-                pygame.quit(); sys.exit()
+                return
             if event.type == pygame.KEYDOWN:
                 if event.key == pygame.K_ESCAPE:
-                    pygame.quit(); sys.exit()
+                    return
 
                 # ── Cutscene ──────────────────────────────────────────────
                 if state == STATE_CUTSCENE:
@@ -973,9 +975,9 @@ def main(player_held_key=None):
 
                 elif state == STATE_GAME_OVER:
                     if event.key == pygame.K_r:
-                        main(); return
+                        await main(player.held_key); return
                     if event.key == pygame.K_ESCAPE:
-                        pygame.quit(); sys.exit()
+                        return
 
                 elif state == STATE_EPILOGUE:
                     if event.key in (pygame.K_RETURN, pygame.K_SPACE):
@@ -990,7 +992,7 @@ def main(player_held_key=None):
 
                 elif state == STATE_END:
                     if event.key in (pygame.K_RETURN, pygame.K_SPACE):
-                        pygame.quit(); sys.exit()
+                        return
 
         # ── Typewriter tick ───────────────────────────────────────────────
         if state in (STATE_CUTSCENE, STATE_APPLE_DIALOG, STATE_EPILOGUE):
@@ -1014,7 +1016,7 @@ def main(player_held_key=None):
                 state           = STATE_GOD_PHASE
                 try:
                     pygame.mixer.music.load(
-                        os.path.join(BASE_DIR, "audio", "Hostile_March_BattleTheme.wav"))
+                        audio_path("Hostile_March_BattleTheme.wav"))
                     pygame.mixer.music.set_volume(0.7)
                     pygame.mixer.music.play(-1)
                 except Exception:
@@ -1076,7 +1078,7 @@ def main(player_held_key=None):
         if state == STATE_ESCAPED:
             try:
                 import TheStatues
-                TheStatues.god_main(god, player.lives)
+                await TheStatues.god_main(god, player.lives)
             except Exception as e:
                 print(f"[ERROR transitioning to TheStatues.god_main]: {e}")
                 import traceback
@@ -1132,4 +1134,4 @@ def main(player_held_key=None):
 
 
 if __name__ == "__main__":
-    main()
+    asyncio.run(main())
